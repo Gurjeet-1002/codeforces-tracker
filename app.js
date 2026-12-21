@@ -166,7 +166,7 @@ function render(user, contests, subs) {
   renderProfile(user, contests)
   renderStats(subs, contests, a)
   renderHeatmap(a)
-  renderRating(contests)
+  renderRating(contests, a, user)
   renderDifficulty(a)
   renderTopics(a)
   renderVerdicts(a)
@@ -254,73 +254,302 @@ function renderHeatmap(a) {
   $('activity-note').textContent = `${full.format(yearSubs)} submissions and ${full.format(yearSolved)} new solves in the last year`
 }
 
-// Rating line over the coloured rank bands, one dot per contest
-function renderRating(contests) {
+/* ---------- 03 The rating chart: interactive ---------- */
+// One chart, several layers you can switch on and off:
+//   - contests: the rating after each contest (a line once there are two or more)
+//   - solved: every solved problem, placed at the day it was solved and its difficulty
+//   - average: the average difficulty of the last 10 solves, so the trend shows
+//   - goal: a dashed line at the next rank, with how many points are left
+// Hover anywhere for a crosshair and the nearest point; click a point to open it on Codeforces.
+// Zoom with the range buttons. Pick a goal rank with the goal buttons.
+const rating = {
+  data: null,
+  layers: { contests: true, solved: true, average: true, goal: true },
+  range: 'all',
+  goal: 0,
+}
+
+function renderRating(contests, a, user) {
+  const solves = [...a.solved.values()]
+    .filter((s) => s.problem.rating)
+    .sort((x, y) => x.time - y.time)
+    .map((s, i, arr) => {
+      // average difficulty of this solve and the 9 before it
+      const win = arr.slice(Math.max(0, i - 9), i + 1)
+      return { ...s, avg: win.reduce((t, w) => t + w.problem.rating, 0) / win.length }
+    })
+  const now = Date.now()
+  const current = user.rating ?? 0
+  // the next three ranks above the current rating are the goals on offer
+  const goals = RANKS.filter((r) => r.min > current && r.min !== Infinity).slice(0, 3)
+  rating.data = { contests, solves, now, current, goals, user }
+  rating.goal = 0
+  drawRating()
+}
+
+function drawRating() {
   const box = $('rating-chart')
-  if (!contests.length) {
-    box.innerHTML = '<div class="empty">No rated contests yet. The graph appears after the first one.</div>'
+  const { contests, solves, now, current, goals } = rating.data
+  const L = rating.layers
+  if (!contests.length && !solves.length) {
+    box.innerHTML = '<div class="empty">No contests or rated solves yet. The chart fills in after the first one.</div>'
     $('rating-note').textContent = ''
     return
   }
-  const W = 1000
-  const H = contests.length <= 2 ? 200 : 320
-  const pad = { l: 46, r: 16, t: 12, b: 28 }
-  const ratings = contests.map((c) => c.newRating)
-  const lo = Math.max(0, Math.floor((Math.min(...ratings) - 150) / 100) * 100)
-  const hi = Math.ceil((Math.max(...ratings) + 150) / 100) * 100
-  const t0 = contests[0].ratingUpdateTimeSeconds
-  const t1 = contests[contests.length - 1].ratingUpdateTimeSeconds
-  const x = (t) => pad.l + (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0)) * (W - pad.l - pad.r)
-  const y = (r) => H - pad.b - ((r - lo) / (hi - lo)) * (H - pad.t - pad.b)
 
-  let svg = `<svg viewBox="0 0 ${W} ${H}">`
-  // bands
+  // ----- what's in view
+  const span = { all: Infinity, '1y': 365, '6m': 182, '3m': 91, '1m': 30 }[rating.range] * DAY
+  const first = Math.min(contests[0]?.ratingUpdateTimeSeconds * 1000 || Infinity, solves[0]?.time ?? Infinity)
+  const t0 = Math.max(first - 3 * DAY, now - span)
+  const t1 = now + 2 * DAY
+  const cs = contests.filter((c) => c.ratingUpdateTimeSeconds * 1000 >= t0)
+  const ss = solves.filter((s) => s.time >= t0)
+  const goal = L.goal ? goals[rating.goal] : null
+
+  const vals = [
+    ...(L.contests ? cs.map((c) => c.newRating) : []),
+    ...(L.solved ? ss.map((s) => s.problem.rating) : []),
+    ...(L.average ? ss.map((s) => s.avg) : []),
+    ...(goal ? [goal.min] : []),
+    current || 800,
+  ]
+  const lo = Math.max(0, Math.floor((Math.min(...vals) - 120) / 100) * 100)
+  const hi = Math.ceil((Math.max(...vals) + 120) / 100) * 100
+
+  const W = 1000
+  const H = 380
+  const pad = { l: 46, r: 16, t: 26, b: 30 }
+  const x = (t) => pad.l + ((t - t0) / (t1 - t0)) * (W - pad.l - pad.r)
+  const y = (r) => H - pad.b - ((r - lo) / (hi - lo)) * (H - pad.t - pad.b)
+  const fmtDate = (t) => new Date(t).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
+
+  // ----- the drawing
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="rchart">`
+  svg += `<defs><clipPath id="plot"><rect x="${pad.l}" y="${pad.t}" width="${W - pad.l - pad.r}" height="${H - pad.t - pad.b}"/></clipPath>
+    <linearGradient id="avgfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff5b1f" stop-opacity=".28"/><stop offset="1" stop-color="#ff5b1f" stop-opacity="0"/></linearGradient></defs>`
+  // rank bands
   for (const r of RANKS) {
     const top = Math.min(hi, r.max + 1)
     const bot = Math.max(lo, r.min)
     if (top <= bot) continue
-    svg += `<rect x="${pad.l}" y="${y(top)}" width="${W - pad.l - pad.r}" height="${y(bot) - y(top)}" fill="${r.color}" opacity="0.13"/>`
-    if (y(bot) - y(top) > 14) svg += `<text class="band-label" x="${W - pad.r - 6}" y="${y(top) + 12}" text-anchor="end">${r.name}</text>`
+    svg += `<rect x="${pad.l}" y="${y(top)}" width="${W - pad.l - pad.r}" height="${y(bot) - y(top)}" fill="${r.color}" opacity="0.1"/>`
+    if (y(bot) - y(top) > 16) svg += `<text class="band-label" x="${pad.l + 8}" y="${y(top) + 13}">${r.name}</text>`
   }
   // rating ticks
-  const step = hi - lo > 1200 ? 400 : hi - lo > 600 ? 200 : 100
+  const step = hi - lo > 1600 ? 400 : hi - lo > 700 ? 200 : 100
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
-    svg += `<text class="tick" x="${pad.l - 8}" y="${y(v) + 3}" text-anchor="end">${v}</text>`
+    svg += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text class="tick" x="${pad.l - 8}" y="${y(v) + 3}" text-anchor="end">${v}</text>`
   }
-  // year ticks
-  const y0 = new Date(t0 * 1000).getFullYear()
-  const y1 = new Date(t1 * 1000).getFullYear()
-  for (let yr = y0 + 1; yr <= y1; yr++) {
-    const t = Date.UTC(yr, 0, 1) / 1000
-    svg += `<text class="tick" x="${x(t)}" y="${H - 8}" text-anchor="middle">${yr}</text>`
+  // time ticks: months for a short span, years for a long one
+  const days = (t1 - t0) / DAY
+  const d = new Date(t0)
+  d.setDate(1)
+  d.setHours(0, 0, 0, 0)
+  const monthStep = days > 1100 ? 12 : days > 400 ? 3 : 1
+  if (monthStep === 12) d.setMonth(0)
+  for (d.setMonth(d.getMonth() + monthStep); d.getTime() < t1; d.setMonth(d.getMonth() + monthStep)) {
+    const label = monthStep === 12 ? d.getFullYear() : d.toLocaleString('en', { month: 'short' }) + (d.getMonth() === 0 ? ` ${d.getFullYear()}` : '')
+    svg += `<line class="grid v" x1="${x(d.getTime())}" x2="${x(d.getTime())}" y1="${pad.t}" y2="${H - pad.b}"/><text class="tick" x="${x(d.getTime())}" y="${H - 10}" text-anchor="middle">${label}</text>`
   }
-  const pts = contests.map((c) => `${x(c.ratingUpdateTimeSeconds).toFixed(1)},${y(c.newRating).toFixed(1)}`)
-  svg += `<polyline class="line" points="${pts.join(' ')}" pathLength="1" style="stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.6s ease forwards"/>`
-  contests.forEach((c, i) => {
-    const delta = c.newRating - c.oldRating
-    const tip = `<b>${escapeHtml(c.contestName)}</b><br>rank ${c.rank} · ${c.oldRating} → ${c.newRating} (${delta >= 0 ? '+' : ''}${delta})<br>${new Date(c.ratingUpdateTimeSeconds * 1000).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}`
-    const few = contests.length <= 6
-    svg += `<circle class="pt" cx="${x(c.ratingUpdateTimeSeconds)}" cy="${y(c.newRating)}" r="${contests.length > 80 ? 2.5 : few ? 6 : 4}" data-tip="${escapeAttr(tip)}" style="opacity:0;animation:fadein .3s ease ${0.3 + (i / contests.length) * 1.3}s forwards"/>`
-    // with only a few contests, each point is labelled with its rating
-    if (few) svg += `<text class="pt-label" x="${x(c.ratingUpdateTimeSeconds)}" y="${y(c.newRating) - 14}" text-anchor="middle">${c.newRating}</text>`
-  })
-  svg += '</svg>'
-  // the latest contests, newest first
-  const list = [...contests]
-    .reverse()
-    .slice(0, 5)
-    .map((c) => {
-      const d = c.newRating - c.oldRating
-      return `<a class="contest" href="https://codeforces.com/contest/${c.contestId}" target="_blank" rel="noreferrer">
-        <span class="cname">${escapeHtml(c.contestName)}</span>
-        <span class="crank mono">rank ${full.format(c.rank)}</span>
-        <span class="cdelta mono ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : ''}${d}</span>
-      </a>`
+
+  svg += '<g clip-path="url(#plot)">'
+  // goal line
+  if (goal) {
+    svg += `<line class="goal" x1="${pad.l}" x2="${W - pad.r}" y1="${y(goal.min)}" y2="${y(goal.min)}" style="stroke:${goal.color}"/>
+      <text class="goal-label" x="${W - pad.r - 8}" y="${y(goal.min) - 7}" text-anchor="end" style="fill:${goal.color}">${goal.name} · ${goal.min}</text>`
+  }
+  // average difficulty: a soft area with a line on top
+  if (L.average && ss.length > 1) {
+    const pts = ss.map((s) => [x(s.time), y(s.avg)])
+    const line = pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ')
+    svg += `<polygon class="avg-area" points="${pts[0][0]},${H - pad.b} ${line} ${pts[pts.length - 1][0]},${H - pad.b}" fill="url(#avgfill)"/>`
+    svg += `<polyline class="avg" points="${line}" pathLength="1"/>`
+  }
+  // solved problems: a dot each, in the colour of its difficulty, spread a little so same-day solves don't hide each other
+  if (L.solved) {
+    // smaller dots when there are many
+    const dotR = ss.length > 800 ? 2.2 : ss.length > 300 ? 3 : 4.2
+    ss.forEach((s, i) => {
+      const jx = ((i * 37) % 11) - 5
+      const jy = ((i * 53) % 9) - 4
+      svg += `<circle class="solve-dot" cx="${(x(s.time) + jx).toFixed(1)}" cy="${(y(s.problem.rating) + jy).toFixed(1)}" r="${dotR}" fill="${rankOf(s.problem.rating).color}" style="animation-delay:${Math.min(i * 12, 900)}ms"/>`
     })
-    .join('')
-  box.innerHTML = `${svg}<p class="contests-title mono">Recent contests</p><div class="contests">${list}</div>`
-  const best = contests.reduce((m, c) => (c.rank < m.rank ? c : m), contests[0])
-  $('rating-note').textContent = `best rank: ${best.rank} in ${best.contestName}`
+  }
+  // contests: the rating line and its points
+  if (L.contests && cs.length) {
+    if (cs.length > 1) {
+      const pts = cs.map((c) => `${x(c.ratingUpdateTimeSeconds * 1000).toFixed(1)},${y(c.newRating).toFixed(1)}`).join(' ')
+      svg += `<polyline class="line" points="${pts}" pathLength="1"/>`
+    }
+    const few = cs.length <= 8
+    cs.forEach((c, i) => {
+      const cx = x(c.ratingUpdateTimeSeconds * 1000)
+      const cy = y(c.newRating)
+      svg += `<circle class="pt" cx="${cx}" cy="${cy}" r="${cs.length > 80 ? 3 : few ? 7 : 4.5}" style="animation-delay:${0.3 + (i / cs.length) * 1.2}s"/>`
+      if (few) {
+        const dlt = c.newRating - c.oldRating
+        svg += `<text class="pt-label" x="${cx}" y="${cy - 15}" text-anchor="middle">${c.newRating}<tspan class="${dlt >= 0 ? 'up' : 'down'}" dx="6">${dlt >= 0 ? '+' : ''}${dlt}</tspan></text>`
+      }
+    })
+  }
+  svg += '</g>'
+  if (!cs.length && !ss.length) {
+    svg += `<text class="no-data" x="${W / 2}" y="${H / 2}" text-anchor="middle">No contests or solves in this range. Try a longer one.</text>`
+  }
+  // the crosshair, the highlight ring and the hover surface (filled in on mouse move)
+  svg += `<g class="cross" visibility="hidden"><line class="cross-v" y1="${pad.t}" y2="${H - pad.b}"/><line class="cross-h" x1="${pad.l}" x2="${W - pad.r}"/>
+    <rect class="cross-date-bg" y="${pad.t - 22}" height="18" rx="4"/><text class="cross-date" y="${pad.t - 9}" text-anchor="middle"></text>
+    <rect class="cross-val-bg" x="2" height="18" width="${pad.l - 6}" rx="4"/><text class="cross-val" x="${pad.l - 8}" text-anchor="end"></text></g>
+    <circle class="ring" r="11" visibility="hidden"/>
+    <rect class="hover" x="${pad.l}" y="${pad.t}" width="${W - pad.l - pad.r}" height="${H - pad.t - pad.b}"/>`
+  svg += '</svg>'
+
+  // ----- controls, the chart, the progress to the goal, the latest contests
+  const chip = (key, label, sw) =>
+    `<button class="layer ${L[key] ? 'on' : ''}" data-layer="${key}"><span class="sw ${sw}"></span>${label}</button>`
+  const controls = `<div class="rc-controls">
+      <div class="rc-layers">${chip('contests', 'Contest rating', 'sw-contest')}${chip('solved', `Solved problems · ${ss.length}`, 'sw-solved')}${chip('average', 'Avg difficulty (last 10)', 'sw-avg')}${goals.length ? chip('goal', 'Goal', 'sw-goal') : ''}</div>
+      <div class="rc-range">${['all', '1y', '6m', '3m', '1m'].map((r) => `<button data-range="${r}" class="${rating.range === r ? 'on' : ''}">${r === 'all' ? 'All' : r.toUpperCase()}</button>`).join('')}</div>
+    </div>`
+
+  let progress = ''
+  if (goals.length) {
+    const g = goals[rating.goal]
+    const from = rankOf(current)
+    const start = Math.max(0, from.min === -Infinity ? 0 : from.min)
+    const pct = Math.max(2, Math.min(100, ((current - start) / (g.min - start)) * 100))
+    progress = `<div class="goal-box">
+      <div class="goal-pick"><span class="muted small">Next goal</span>${goals.map((r, i) => `<button data-goal="${i}" class="${i === rating.goal ? 'on' : ''}" style="--c:${r.color}">${r.name}</button>`).join('')}</div>
+      <div class="goal-bar"><div class="goal-fill" style="width:${pct}%;background:linear-gradient(90deg, ${from.color}, ${g.color})"></div></div>
+      <div class="goal-text mono"><span class="rk" style="color:${from.color}">${current} · ${current ? from.name : 'unrated'}</span><span><b>${g.min - current}</b> points to go</span><span class="rk" style="color:${g.color}">${g.min} · ${g.name}</span></div>
+    </div>`
+  }
+
+  const list = contests.length
+    ? `<p class="contests-title mono">Recent contests</p><div class="contests">${[...contests]
+        .reverse()
+        .slice(0, 5)
+        .map((c) => {
+          const dl = c.newRating - c.oldRating
+          return `<a class="contest" href="https://codeforces.com/contest/${c.contestId}" target="_blank" rel="noreferrer">
+          <span class="cname">${escapeHtml(c.contestName)}</span>
+          <span class="crank mono">rank ${full.format(c.rank)}</span>
+          <span class="cdelta mono ${dl >= 0 ? 'up' : 'down'}">${dl >= 0 ? '+' : ''}${dl}</span></a>`
+        })
+        .join('')}</div>`
+    : ''
+
+  box.innerHTML = controls + svg + progress + list
+
+  // ----- hovering: crosshair, nearest point, tooltip; click opens it
+  const el = box.querySelector('svg')
+  const cross = el.querySelector('.cross')
+  const ring = el.querySelector('.ring')
+  // every point you can land on, in chart units
+  const targets = [
+    ...(L.contests
+      ? cs.map((c) => ({
+          px: x(c.ratingUpdateTimeSeconds * 1000),
+          py: y(c.newRating),
+          color: '#f2f2f0',
+          href: `https://codeforces.com/contest/${c.contestId}`,
+          tip: `<b>${escapeHtml(c.contestName)}</b><br>rank ${full.format(c.rank)} · ${c.oldRating} → ${c.newRating} (${c.newRating - c.oldRating >= 0 ? '+' : ''}${c.newRating - c.oldRating})<br>${fmtDate(c.ratingUpdateTimeSeconds * 1000)}`,
+        }))
+      : []),
+    ...(L.solved
+      ? ss.map((s, i) => ({
+          px: x(s.time) + (((i * 37) % 11) - 5),
+          py: y(s.problem.rating) + (((i * 53) % 9) - 4),
+          color: rankOf(s.problem.rating).color,
+          href: problemUrl(s.problem),
+          tip: `<b>${s.problem.contestId ?? ''}${s.problem.index} · ${escapeHtml(s.problem.name)}</b><br>rated ${s.problem.rating} · solved ${fmtDate(s.time)}<br>${(s.problem.tags ?? []).slice(0, 3).map(escapeHtml).join(', ')}`,
+        }))
+      : []),
+  ]
+  let hit = null
+  const toChart = (e) => {
+    const p = el.createSVGPoint()
+    p.x = e.clientX
+    p.y = e.clientY
+    return p.matrixTransform(el.getScreenCTM().inverse())
+  }
+  el.addEventListener('pointermove', (e) => {
+    const p = toChart(e)
+    if (p.x < pad.l || p.x > W - pad.r) return
+    // nearest point within reach (contest points win a tie)
+    hit = null
+    let best = 26 * 26
+    for (const t of targets) {
+      const dd = (t.px - p.x) ** 2 + (t.py - p.y) ** 2
+      if (dd < best) {
+        best = dd
+        hit = t
+      }
+    }
+    const cx = hit ? hit.px : p.x
+    const cy = hit ? hit.py : p.y
+    const t = t0 + ((cx - pad.l) / (W - pad.l - pad.r)) * (t1 - t0)
+    const r = lo + ((H - pad.b - cy) / (H - pad.t - pad.b)) * (hi - lo)
+    cross.setAttribute('visibility', 'visible')
+    cross.querySelector('.cross-v').setAttribute('x1', cx)
+    cross.querySelector('.cross-v').setAttribute('x2', cx)
+    cross.querySelector('.cross-h').setAttribute('y1', cy)
+    cross.querySelector('.cross-h').setAttribute('y2', cy)
+    const dateText = cross.querySelector('.cross-date')
+    dateText.textContent = fmtDate(t)
+    dateText.setAttribute('x', cx)
+    cross.querySelector('.cross-date-bg').setAttribute('x', cx - 50)
+    cross.querySelector('.cross-date-bg').setAttribute('width', 100)
+    const valText = cross.querySelector('.cross-val')
+    valText.textContent = Math.round(r)
+    valText.setAttribute('y', cy + 4)
+    cross.querySelector('.cross-val-bg').setAttribute('y', cy - 9)
+    if (hit) {
+      ring.setAttribute('visibility', 'visible')
+      ring.setAttribute('cx', hit.px)
+      ring.setAttribute('cy', hit.py)
+      ring.style.stroke = hit.color
+      el.style.cursor = 'pointer'
+      showTip(e, hit.tip + '<br><span class="tip-hint">click to open ↗</span>')
+    } else {
+      ring.setAttribute('visibility', 'hidden')
+      el.style.cursor = 'crosshair'
+      showTip(e, `<b>${fmtDate(t)}</b><br>rating ${Math.round(r)} · ${rankOf(r).name}`)
+    }
+  })
+  el.addEventListener('pointerleave', () => {
+    cross.setAttribute('visibility', 'hidden')
+    ring.setAttribute('visibility', 'hidden')
+    hit = null
+    tooltip.classList.remove('show')
+  })
+  el.addEventListener('click', () => hit && window.open(hit.href, '_blank', 'noopener'))
+
+  const best = contests.length ? contests.reduce((m, c) => (c.rank < m.rank ? c : m), contests[0]) : null
+  $('rating-note').textContent = best ? `best rank: ${full.format(best.rank)} in ${best.contestName}` : 'no rated contests yet'
+}
+
+// Layer chips, range buttons and goal buttons redraw the chart
+$('rating-chart').addEventListener('click', (e) => {
+  const b = e.target.closest('button')
+  if (!b) return
+  if (b.dataset.layer) {
+    const k = b.dataset.layer
+    rating.layers[k] = !rating.layers[k]
+    // keep at least one layer of points on
+    if (!rating.layers.contests && !rating.layers.solved) rating.layers[k === 'contests' ? 'solved' : 'contests'] = true
+  }
+  if (b.dataset.range) rating.range = b.dataset.range
+  if (b.dataset.goal) {
+    rating.goal = Number(b.dataset.goal)
+    rating.layers.goal = true
+  }
+  drawRating()
+})
+
+function problemUrl(p) {
+  if (!p.contestId) return 'https://codeforces.com/problemset'
+  return p.contestId >= 100000 ? `https://codeforces.com/gym/${p.contestId}/problem/${p.index}` : `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`
 }
 
 // How many problems solved at each rating, each bar in the colour of that rank
@@ -468,14 +697,18 @@ function escapeAttr(s) {
 
 // One tooltip for everything with data-tip
 const tooltip = $('tooltip')
+function showTip(e, html) {
+  tooltip.innerHTML = html
+  const x = Math.min(e.clientX + 16, innerWidth - tooltip.offsetWidth - 10)
+  tooltip.style.left = `${x}px`
+  tooltip.style.top = `${e.clientY + 16}px`
+  tooltip.classList.add('show')
+}
 document.addEventListener('mousemove', (e) => {
+  if (e.target.closest?.('.rchart')) return // the rating chart runs its own
   const el = e.target.closest?.('[data-tip]')
   if (!el) return tooltip.classList.remove('show')
-  tooltip.innerHTML = el.dataset.tip
-  const x = Math.min(e.clientX + 14, innerWidth - tooltip.offsetWidth - 10)
-  tooltip.style.left = `${x}px`
-  tooltip.style.top = `${e.clientY + 14}px`
-  tooltip.classList.add('show')
+  showTip(e, el.dataset.tip)
 })
 
 // Start: the handle in the address (?handle=…), or the default

@@ -9,7 +9,13 @@ A live dashboard of any Codeforces profile, straight from the public Codeforces 
 - **Profile:** avatar, handle and rank in the rank's colour, rating, max rating and contests.
 - **The numbers:** problems solved (out of those tried), submissions, acceptance rate, active days, current streak and best streak.
 - **Activity:** a year of daily submissions as a heatmap. Hover a day for its count.
-- **Rating over time:** the rating line over the coloured rank bands, a point per contest (hover for the contest, rank and change), and the latest contests.
+- **Rating over time:** an interactive chart.
+  - Every solved problem appears as a dot at the day it was solved and its difficulty, in its rank colour.
+  - Your contest rating is drawn on top, with the average difficulty of your last 10 solves as a glowing trend line.
+  - Switch each layer on or off, and zoom to All, 1Y, 6M, 3M or 1M.
+  - Hover anywhere for a crosshair with the date and rating; hover a point for its details, and click it to open the problem or contest.
+  - Pick a **goal rank** (the next three above you) to draw it as a line, with a progress bar of the points left to go.
+  - The latest contests are listed under the chart.
 - **Solved by difficulty:** a bar for every rating from 800 up, coloured by rank.
 - **Topics:**
   - the most-solved tags;

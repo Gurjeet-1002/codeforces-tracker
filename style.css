@@ -392,16 +392,100 @@ h1 {
   border-radius: 2px;
 }
 
-/* Rating chart */
+/* Rating chart (interactive) */
+.rc-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.rc-layers,
+.rc-range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.layer {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.layer.on {
+  color: var(--fg);
+  border-color: rgba(242, 242, 240, 0.3);
+  background: rgba(242, 242, 240, 0.05);
+}
+.layer:not(.on) .sw {
+  opacity: 0.3;
+}
+.sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.sw-contest {
+  background: var(--bg);
+  border: 2px solid var(--fg);
+}
+.sw-solved {
+  background: conic-gradient(#a3a3a3 0 33%, #4cc46a 0 66%, #2fd3c5 0);
+}
+.sw-avg {
+  border-radius: 2px;
+  height: 3px;
+  width: 14px;
+  background: var(--accent);
+}
+.sw-goal {
+  border-radius: 0;
+  height: 0;
+  width: 14px;
+  border-top: 2px dashed #4cc46a;
+}
+.rc-range {
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.rc-range button {
+  padding: 4px 11px;
+  font: inherit;
+  font-size: 0.75rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.rc-range button.on {
+  color: var(--bg);
+  background: var(--fg);
+}
 .rating-chart svg {
   width: 100%;
   height: auto;
   overflow: visible;
+  touch-action: none;
 }
 .rating-chart .band-label {
   font-size: 10px;
   font-family: 'JetBrains Mono', monospace;
   fill: rgba(242, 242, 240, 0.4);
+}
+.rating-chart .grid {
+  stroke: rgba(242, 242, 240, 0.06);
 }
 .rating-chart .tick {
   font-size: 10px;
@@ -411,25 +495,99 @@ h1 {
 .rating-chart .line {
   fill: none;
   stroke: var(--fg);
-  stroke-width: 2;
+  stroke-width: 2.2;
   stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1.6s ease forwards;
+}
+.rating-chart .avg {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1.8s ease 0.2s forwards;
+  filter: drop-shadow(0 0 6px rgba(255, 91, 31, 0.6));
+}
+.rating-chart .avg-area {
+  opacity: 0;
+  animation: fadein 1s ease 0.8s forwards;
+}
+.rating-chart .solve-dot {
+  opacity: 0;
+  stroke: var(--bg);
+  stroke-width: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dotin 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
 }
 .rating-chart .pt {
   fill: var(--bg);
-  stroke: var(--accent);
-  stroke-width: 2;
-  cursor: pointer;
-  transition: r 0.15s;
-}
-.rating-chart .pt:hover {
-  r: 6;
-  fill: var(--accent);
+  stroke: var(--fg);
+  stroke-width: 2.5;
+  opacity: 0;
+  animation: fadein 0.3s ease forwards;
 }
 .rating-chart .pt-label {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   fill: var(--fg);
 }
+.rating-chart .pt-label .up {
+  fill: #4cc46a;
+  font-size: 11px;
+}
+.rating-chart .pt-label .down {
+  fill: var(--accent);
+  font-size: 11px;
+}
+.rating-chart .goal {
+  stroke-width: 1.5;
+  stroke-dasharray: 7 6;
+  animation: march 1s linear infinite;
+}
+.rating-chart .goal-label {
+  font-size: 11px;
+  font-weight: 600;
+  font-family: 'JetBrains Mono', monospace;
+}
+.rating-chart .no-data {
+  font-size: 14px;
+  fill: var(--muted);
+}
+.rating-chart .hover {
+  fill: transparent;
+  cursor: crosshair;
+}
+.rating-chart .cross line {
+  stroke: rgba(242, 242, 240, 0.35);
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+.rating-chart .cross rect {
+  fill: #1b1b1e;
+  stroke: rgba(255, 91, 31, 0.5);
+}
+.rating-chart .cross text {
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  fill: var(--fg);
+}
+.rating-chart .ring {
+  fill: none;
+  stroke-width: 2;
+  pointer-events: none;
+  animation: pulse 1s ease-in-out infinite;
+}
+.tip-hint {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+/* Recent contests under the chart */
 .contests-title {
   margin: 18px 0 8px;
   font-size: 0.75rem;
@@ -475,6 +633,66 @@ h1 {
 .cdelta.down {
   color: var(--accent);
 }
+
+/* Progress to the next rank */
+.goal-box {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.goal-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.goal-pick .muted {
+  margin-right: 6px;
+}
+.goal-pick button {
+  padding: 4px 11px;
+  font: inherit;
+  font-size: 0.78rem;
+  text-transform: capitalize;
+  color: var(--c);
+  background: transparent;
+  border: 1px solid rgba(242, 242, 240, 0.15);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.goal-pick button.on {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 15%, transparent);
+}
+.goal-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(242, 242, 240, 0.07);
+  overflow: hidden;
+}
+.goal-fill {
+  height: 100%;
+  border-radius: 999px;
+  animation: grow 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: left;
+}
+.goal-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 0.75rem;
+}
+.goal-text .rk {
+  text-transform: capitalize;
+}
+.goal-text b {
+  color: var(--fg);
+}
+
 .empty {
   padding: 28px;
   text-align: center;
@@ -752,6 +970,26 @@ footer a {
 @keyframes fadein {
   to {
     opacity: 1;
+  }
+}
+@keyframes dotin {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+@keyframes march {
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
   }
 }
 @keyframes pop {
