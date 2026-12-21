@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Codeforces Tracker</title>
+    <meta name="description" content="A live dashboard of any Codeforces profile: rating history, an activity heatmap, problems by difficulty and topic, weak topics, verdicts and recent solves. Built on the public Codeforces API." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="grid-bg" aria-hidden="true"></div>
+
+    <header class="top">
+      <a class="brand" href="./"><span class="dot"></span> Codeforces Tracker</a>
+      <nav>
+        <a href="#activity">Activity</a>
+        <a href="#rating">Rating</a>
+        <a href="#difficulty">Difficulty</a>
+        <a href="#topics">Topics</a>
+        <a href="#recent">Recent</a>
+      </nav>
+    </header>
+
+    <main>
+      <!-- Hero: search a handle, and the profile card -->
+      <section class="hero">
+        <p class="eyebrow mono">&gt; GET codeforces.com/api/user.status <span class="cursor"></span></p>
+        <h1>Every problem, every contest, <span class="accent">in one place.</span></h1>
+        <p class="lede">A live dashboard of a Codeforces profile, straight from the public API: rating history, daily activity, what's been solved by difficulty and topic, and which topics need more work.</p>
+
+        <form id="handle-form" class="handle-form" autocomplete="off">
+          <span class="at mono">@</span>
+          <input id="handle-input" type="text" placeholder="Codeforces handle" spellcheck="false" aria-label="Codeforces handle" />
+          <button type="submit">Track →</button>
+        </form>
+        <p id="status" class="status mono" role="status"></p>
+
+        <div id="profile" class="profile" hidden></div>
+      </section>
+
+      <div id="dashboard" hidden>
+        <!-- 01 The numbers -->
+        <section class="panel">
+          <div class="panel-head">
+            <h2><span class="num mono">01</span> The numbers</h2>
+          </div>
+          <div class="stats" id="stats"></div>
+        </section>
+
+        <!-- 02 Activity heatmap -->
+        <section id="activity" class="panel">
+          <div class="panel-head">
+            <h2><span class="num mono">02</span> Activity</h2>
+            <p class="muted" id="activity-note"></p>
+          </div>
+          <div class="heatmap-wrap">
+            <div id="heatmap-months" class="heatmap-months mono"></div>
+            <div id="heatmap" class="heatmap"></div>
+          </div>
+          <div class="heat-legend mono">
+            less <span class="l0"></span><span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="l4"></span> more
+          </div>
+        </section>
+
+        <!-- 03 Rating -->
+        <section id="rating" class="panel">
+          <div class="panel-head">
+            <h2><span class="num mono">03</span> Rating over time</h2>
+            <p class="muted" id="rating-note"></p>
+          </div>
+          <div id="rating-chart" class="rating-chart"></div>
+        </section>
+
+        <!-- 04 Difficulty -->
+        <section id="difficulty" class="panel">
+          <div class="panel-head">
+            <h2><span class="num mono">04</span> Solved by difficulty</h2>
+            <p class="muted" id="difficulty-note"></p>
+          </div>
+          <div id="difficulty-chart" class="diff-chart"></div>
+        </section>
+
+        <!-- 05 Topics -->
+        <section id="topics" class="panel">
+          <div class="panel-head">
+            <h2><span class="num mono">05</span> Topics</h2>
+            <p class="muted">Tags of the problems solved.</p>
+          </div>
+          <div class="topics">
+            <div class="card">
+              <h3>Most solved</h3>
+              <div id="tags" class="tag-bars"></div>
+            </div>
+            <div class="card-col">
+              <div class="card">
+                <h3>Weak topics</h3>
+                <p class="muted small">Lowest share of attempted problems that got accepted (at least 2 tried).</p>
+                <div id="weak" class="weak"></div>
+              </div>
+              <div class="card">
+                <h3>Next to learn</h3>
+                <p class="muted small">Common topics with nothing solved yet.</p>
+                <div id="next" class="chips"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 06 Verdicts and languages -->
+        <section class="panel">
+          <div class="panel-head">
+            <h2><span class="num mono">06</span> Verdicts and languages</h2>
+            <p class="muted">Every submission, by result and by language.</p>
+          </div>
+          <div class="verdicts">
+            <div class="card donut-card">
+              <svg id="verdict-donut" viewBox="0 0 200 200"></svg>
+              <ul id="verdict-legend" class="legend"></ul>
+            </div>
+            <div class="card">
+              <h3>Languages</h3>
+              <div id="langs" class="tag-bars"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 07 Recent -->
+        <section id="recent" class="panel">
+          <div class="panel-head">
+            <h2><span class="num mono">07</span> Recently solved</h2>
+            <p class="muted">Click one to open it on Codeforces.</p>
+          </div>
+          <div id="recent-list" class="recent"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <p>
+        Built by <a href="https://github.com/Gurjeet-1002">Gurjeet Singh</a> with plain HTML, CSS and JavaScript. Data comes live from the
+        <a href="https://codeforces.com/apiHelp">Codeforces API</a>; charts are drawn by hand in SVG.
+      </p>
+      <p class="muted small">Not affiliated with Codeforces. Share a profile with <span class="mono">?handle=name</span>.</p>
+    </footer>
+
+    <div id="tooltip" class="tooltip" role="tooltip"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
