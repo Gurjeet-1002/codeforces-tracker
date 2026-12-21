@@ -451,6 +451,8 @@ function drawRating() {
       ? cs.map((c) => ({
           px: x(c.ratingUpdateTimeSeconds * 1000),
           py: y(c.newRating),
+          time: c.ratingUpdateTimeSeconds * 1000,
+          value: c.newRating,
           color: '#f2f2f0',
           href: `https://codeforces.com/contest/${c.contestId}`,
           tip: `<b>${escapeHtml(c.contestName)}</b><br>rank ${full.format(c.rank)} · ${c.oldRating} → ${c.newRating} (${c.newRating - c.oldRating >= 0 ? '+' : ''}${c.newRating - c.oldRating})<br>${fmtDate(c.ratingUpdateTimeSeconds * 1000)}`,
@@ -460,6 +462,8 @@ function drawRating() {
       ? ss.map((s, i) => ({
           px: x(s.time) + (((i * 37) % 11) - 5),
           py: y(s.problem.rating) + (((i * 53) % 9) - 4),
+          time: s.time,
+          value: s.problem.rating,
           color: rankOf(s.problem.rating).color,
           href: problemUrl(s.problem),
           tip: `<b>${s.problem.contestId ?? ''}${s.problem.index} · ${escapeHtml(s.problem.name)}</b><br>rated ${s.problem.rating} · solved ${fmtDate(s.time)}<br>${(s.problem.tags ?? []).slice(0, 3).map(escapeHtml).join(', ')}`,
@@ -488,8 +492,9 @@ function drawRating() {
     }
     const cx = hit ? hit.px : p.x
     const cy = hit ? hit.py : p.y
-    const t = t0 + ((cx - pad.l) / (W - pad.l - pad.r)) * (t1 - t0)
-    const r = lo + ((H - pad.b - cy) / (H - pad.t - pad.b)) * (hi - lo)
+    // on a point: its own date and value (dots are nudged a little so same-day solves don't overlap)
+    const t = hit ? hit.time : t0 + ((cx - pad.l) / (W - pad.l - pad.r)) * (t1 - t0)
+    const r = hit ? hit.value : lo + ((H - pad.b - cy) / (H - pad.t - pad.b)) * (hi - lo)
     cross.setAttribute('visibility', 'visible')
     cross.querySelector('.cross-v').setAttribute('x1', cx)
     cross.querySelector('.cross-v').setAttribute('x2', cx)
