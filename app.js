@@ -70,7 +70,7 @@ async function load(handle) {
     const contests = await api('user.rating', { handle })
     await wait(350)
     const subs = await api('user.status', { handle })
-    status.textContent = `✓ ${full.format(subs.length)} submissions and ${contests.length} contests loaded`
+    status.textContent = `✓ ${full.format(subs.length)} submission${subs.length === 1 ? '' : 's'} and ${contests.length} contest${contests.length === 1 ? '' : 's'} loaded`
     render(user, contests, subs)
     const url = new URL(location.href)
     url.searchParams.set('handle', user.handle)
